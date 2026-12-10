@@ -1,0 +1,96 @@
+/* Administration -> SMS agent test (sandbox chat with Elliot). Uses the dashboard theme tokens. */
+.smst-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr) 320px; gap: 16px; align-items: start; margin-top: 16px; }
+.smst-chats h2 { margin: 0 0 10px; }
+.smst-chats ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: calc(100vh - 300px); overflow-y: auto; }
+.smst-chats li { position: relative; display: flex; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.smst-chats li.active { border-color: var(--accent-ink); background: var(--soft-blue); }
+.smst-chat-pick { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 8px 26px 8px 10px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.smst-chat-pick strong { font-size: 13.5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.smst-chat-pick small { color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.smst-delete { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.smst-delete:hover:not(:disabled) { background: var(--surface); color: var(--error-ink); }
+
+.smst-main { display: grid; gap: 16px; min-width: 0; }
+.smst-summary { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.smst-summary h2 { margin: 0 0 4px; }
+.smst-summary p { margin: 0; font-size: 13px; }
+.smst-summary-tools { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
+
+.smst-setup .smst-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.smst-setup label { display: grid; gap: 5px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.smst-setup label small { color: var(--muted); font-weight: 500; }
+.smst-setup input:not([type="checkbox"]):not([type="radio"]), .smst-setup select, .smst-setup textarea { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-weight: 500; }
+.smst-setup .smst-wide { grid-column: 1 / -1; }
+.smst-setup .smst-check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.smst-fieldset { margin: 14px 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.smst-fieldset legend { padding: 0 6px; color: var(--ink); font-size: 13px; font-weight: 700; }
+.smst-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+.smst-row input[type="datetime-local"] { width: auto !important; }
+.smst-small { min-height: 32px; padding: 4px 10px; font-size: 12.5px; }
+.smst-problems { margin: 12px 0 0; padding: 10px 10px 10px 28px; border-radius: 8px; background: #fef3f2; color: var(--error-ink); font-size: 13px; }
+.smst-note { margin: 10px 0 0; font-size: 12.5px; }
+
+.smst-phone { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto auto auto; max-width: 560px; width: 100%; margin: 0 auto; border: 1px solid var(--line); border-radius: 22px; background: var(--paper); box-shadow: var(--shadow-md); overflow: hidden; }
+.smst-phone-head { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.smst-phone-head div { display: grid; }
+.smst-phone-head small { color: var(--muted); font-size: 12px; }
+.smst-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--accent-ink); color: #fff; font-weight: 700; }
+.smst-thread { display: flex; flex-direction: column; gap: 6px; max-height: 58vh; min-height: 320px; padding: 14px; overflow-y: auto; overscroll-behavior: contain; }
+.smst-empty { margin: auto; color: var(--muted); font-size: 13px; text-align: center; }
+.smst-bubble { max-width: 80%; padding: 8px 12px; border-radius: 16px; font-size: 14px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.smst-bubble.user { align-self: flex-end; border-bottom-right-radius: 4px; background: #1f7cf2; color: #fff; }
+.smst-bubble.assistant { align-self: flex-start; border-bottom-left-radius: 4px; background: #e9ecf2; color: #101750; }
+.smst-bubble.note { align-self: center; max-width: 92%; padding: 4px 10px; background: none; color: var(--muted); font-size: 12.5px; text-align: center; }
+.smst-typing { display: flex; gap: 4px; padding: 12px; }
+.smst-typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: smst-dot 1.2s infinite ease-in-out; }
+.smst-typing i:nth-child(2) { animation-delay: .15s; }
+.smst-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes smst-dot { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .smst-typing i { animation: none; } }
+.smst-error { display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 0 12px 8px; padding: 8px 10px; border-radius: 8px; background: #fef3f2; color: var(--error-ink); font-size: 13px; }
+.smst-composer { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--line); }
+.smst-composer textarea { flex: 1; min-height: 44px; max-height: 160px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); color: var(--ink); font: inherit; resize: vertical; }
+.smst-burst { padding: 0 12px 12px; }
+.smst-burst-box { display: grid; gap: 6px; margin-top: 6px; }
+.smst-burst-box label { color: var(--muted); font-size: 12.5px; }
+.smst-burst-box textarea { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
+.smst-burst-box button { justify-self: start; }
+
+.smst-side { display: grid; gap: 16px; min-width: 0; }
+.smst-turns { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; max-height: 52vh; overflow-y: auto; }
+.smst-turns > li { padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.smst-turns header { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.smst-turns header small { color: var(--muted); }
+.smst-turns ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.smst-turns ul p { margin: 2px 0 0; font-size: 13px; }
+.smst-turns code { font-size: 12.5px; font-weight: 700; color: var(--accent-ink); }
+.smst-pretend { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--soft-blue); color: var(--accent-ink); font-size: 11px; font-weight: 700; }
+.smst-gate { margin: 8px 0 0; padding: 6px 8px; border-radius: 6px; background: #fff5e9; color: var(--warning-ink); font-size: 12.5px; font-weight: 600; }
+.smst-staff { margin: 8px 0 0; color: var(--warning-ink); font-size: 12.5px; font-weight: 600; }
+.smst-meta { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+
+[data-theme="dark"] .smst-bubble.user { background: #2349bd; }
+[data-theme="dark"] .smst-bubble.assistant { background: var(--paper-2); color: var(--ink); }
+[data-theme="dark"] .smst-gate { background: #3a2a10; }
+[data-theme="dark"] .smst-problems, [data-theme="dark"] .smst-error { background: #3a1614; }
+[data-theme="dark"] .smst-delete:hover:not(:disabled) { background: var(--paper-2); }
+
+@media (max-width: 1280px) {
+  .smst-layout { grid-template-columns: 210px minmax(0, 1fr); }
+  .smst-side { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; }
+}
+@media (max-width: 760px) {
+  .smst-layout { grid-template-columns: minmax(0, 1fr); }
+  .smst-chats ul { max-height: 180px; }
+  .smst-setup .smst-grid { grid-template-columns: minmax(0, 1fr); }
+  .smst-summary { flex-direction: column; }
+  .smst-phone { border-radius: 14px; }
+  .smst-bubble { max-width: 90%; }
+  .smst-side { grid-template-columns: minmax(0, 1fr); }
+}
+.smst-burst .text-action { padding: 4px 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.smst-photo { opacity: .9; }
+.smst-photo-button { min-height: 44px; padding: 0 12px; }
+.smst-debug { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.smst-debug summary { cursor: pointer; }
+.smst-debug pre { margin: 4px 0 0; padding: 6px; border-radius: 6px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; }

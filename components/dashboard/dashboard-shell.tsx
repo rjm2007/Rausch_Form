@@ -30,6 +30,7 @@ import { BlockedTag } from './leads/LeadCard';
 import { CallsPage } from './calls/CallsPage';
 import { TodaysWork } from './home/TodaysWork';
 import { ReviewQueue } from './review/ReviewQueue';
+import { SmsTestPage } from './sms-test/SmsTestPage';
 /** Call/SMS metrics cover only recent activity (server window: ACTIVITY_WINDOW_DAYS in lib/db.ts). */
 const ACTIVITY_WINDOW_LABEL = 'last 90 days';
 type DashboardAction = (path: string, method: string, body?: unknown, successMessage?: string) => Promise<Record<string, unknown> | null>;
@@ -347,6 +348,7 @@ function renderPage({ path, view, chatId, snapshot, loading, detail, action, rol
   if (path === '/administration') return <AdministrationPage snapshot={snapshot} />;
   if (path === '/administration/cadence') return <GlobalCadencePage snapshot={snapshot} action={action} loading={loading} />;
   if (path === '/administration/templates') return <TemplateStudio snapshot={snapshot} action={action} onPublished={onTemplatePublished} />;
+  if (path === '/administration/sms-agent-test') return <SmsTestPage />;
   if (/^\/leads\/[0-9a-f-]+\/calls$/i.test(path)) return <LeadFrame detail={leadDetail!} tab="calls" action={action} role={role}><CallerCallsTab detail={leadDetail!} /></LeadFrame>;
   if (/^\/leads\/[0-9a-f-]+\/conversations\/sms$/i.test(path)) return <LeadFrame detail={leadDetail!} tab="conversations" action={action} role={role}><SmsTab detail={leadDetail!} /></LeadFrame>;
   if (/^\/leads\/[0-9a-f-]+\/conversations\/calls$/i.test(path)) return <LeadFrame detail={leadDetail!} tab="conversations" action={action} role={role}><CallSessionsTab detail={leadDetail!} /></LeadFrame>;
@@ -470,6 +472,7 @@ function AdministrationPage({ snapshot }: { snapshot: Snapshot }) {
   const cards: Array<{ href: string; icon: string; title: string; body: string; preview: boolean }> = [
     { href: '/administration/cadence', icon: 'CD', title: 'Global Cadence Studio', body: 'Preview of an eight-step outreach sequence.', preview: true },
     { href: '/administration/templates', icon: 'SM', title: 'SMS Template Studio', body: 'Manage reusable SMS templates and global cadence messages.', preview: true },
+    { href: '/administration/sms-agent-test', icon: 'TX', title: 'SMS agent test', body: 'Text Elliot as a made-up patient. Sandbox: nothing is texted or saved.', preview: false },
     { href: '/appointments', icon: 'BK', title: 'Appointments', body: 'Live calendar of visits booked by the AI agents.', preview: false },
     { href: '/review', icon: 'RV', title: 'Review & Reconciliation', body: 'Resolve uncertain outreach results before trying again.', preview: false },
     { href: '/analytics', icon: 'AU', title: 'Audit & Reporting', body: 'Monitor activity, delivery, and operational results.', preview: false },
