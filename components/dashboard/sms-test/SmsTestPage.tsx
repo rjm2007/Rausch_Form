@@ -8,10 +8,10 @@
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, PageTitle, Panel } from '../ui';
 import {
-  addTexts, applyReply, buildRequest, Chat, CLINICS, clockLabel, gateLabel, hasVisit, latestNeedsStaff, liveClockLabel, modelLabel, MAX_TEXT_CHARS, MODELS, newChat,
+  addTexts, applyReply, buildRequest, Chat, CLINICS, CLOCK_JUMPS, jumpClock, clockLabel, gateLabel, hasVisit, latestNeedsStaff, liveClockLabel, modelLabel, MAX_TEXT_CHARS, MODELS, newChat,
   MAX_VISIT_DAYS, normalizeClock, parseReply, PHOTO_TEXT, parseStoredChats, pendingTexts, QUICK_CLOCKS, quickClock, REPLY_URL, replyErrorMessage, resetChat, SCENARIOS,
   sendProblem, serializeChats, SERVICES, setupProblems, setupSummary, soonVisit, sortChats, splitBurst, started, STORAGE_KEY, totals,
-  transcript, updateSetup, usageLine, wallLabel, type ScenarioKind, type Setup,
+  transcript, updateSetup, usageLine, wallLabel, type ClockJump, type ScenarioKind, type Setup,
 } from './sms-test-data';
 import './sms-test.css';
 
@@ -162,6 +162,14 @@ export function SmsTestPage() {
     setErrors((all) => ({ ...all, [chat.id]: '' }));
   }
 
+  function moveClock(jump: ClockJump) {
+    if (!chat || busy) return;
+    const next = jumpClock(chat, jump, new Date(), uid, nowMs());
+    if (typeof next === 'string') { setErrors((all) => ({ ...all, [chat.id]: next })); return; }
+    update(chat.id, () => next);
+    setErrors((all) => ({ ...all, [chat.id]: '' }));
+  }
+
   if (!loaded || !chat) {
     return <><PageTitle title="SMS agent test" subtitle="Text Elliot as a made-up patient. Nothing is texted or saved." /><Panel><p className="muted">Loading test chats…</p></Panel></>;
   }
@@ -204,13 +212,18 @@ export function SmsTestPage() {
           <div className="smst-phone-head"><span className="smst-avatar" aria-hidden="true">E</span><div><strong>Elliot</strong><small>Rausch PT · test sandbox · {clockNow ? liveClockLabel(chat.setup, clockNow) : clockLabel(chat.setup)}</small></div></div>
           <div className="smst-thread">
             {chat.messages.length === 0 && <p className="smst-empty">Set up who is texting above, then send the first text as the patient.</p>}
-            {chat.messages.map((message) => <div key={message.id} className={`smst-bubble ${message.role}`}>
+            {chat.messages.map((message) => <div key={message.id} className={`smst-bubble ${message.role}${message.jump ? ' smst-jump' : ''}`}>
               {message.role === 'note' ? <em>{message.text}</em> : message.role === 'user' && message.text === PHOTO_TEXT ? <em className="smst-photo">Photo (no text)</em> : <span>{message.text}</span>}
             </div>)}
             {isBusy && <div className="smst-bubble assistant smst-typing" aria-label="Elliot is typing"><i /><i /><i /></div>}
             <div ref={endRef} />
           </div>
           {error && <div className="smst-error" role="alert"><span>{error}</span>{waiting && !isBusy && <button type="button" className="secondary" onClick={() => void requestReply(chat)}>Retry</button>}</div>}
+          {started(chat) && <div className="smst-clock-jump" role="group" aria-label="Move the chat clock forward">
+            <span>Move clock forward</span>
+            {CLOCK_JUMPS.map((item) => <button key={item.value} type="button" className="secondary smst-small" onClick={() => moveClock(item.value)} disabled={busy || waiting}
+              title={`Elliot will think ${item.words} passed before your next text`}>{item.label}</button>)}
+          </div>}
           <form className="smst-composer" onSubmit={sendDraft}>
             <textarea aria-label="Text as the patient" placeholder={problems.length ? 'Finish the setup first' : 'Text as the patient (Enter sends, Shift+Enter new line)'}
               value={draft} maxLength={MAX_TEXT_CHARS} rows={2} onChange={(event) => setDraft(event.target.value)} onKeyDown={onDraftKey} disabled={problems.length > 0} />
@@ -314,6 +327,6 @@ function SetupForm({ setup, problems, now, onChange }: { setup: Setup; problems:
       <label className="smst-wide">What Elliot remembers from before (optional)<textarea rows={2} maxLength={1000} value={setup.memory_summary} onChange={(event) => set('memory_summary', event.target.value)} placeholder="e.g. Asked about prices last week, said they would think about it." /></label>
     </div>
     {problems.length > 0 && <ul className="smst-problems">{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>}
-    <p className="muted smst-note">The setup locks after the first text. Use Reset chat to change it.</p>
+    <p className="muted smst-note">The setup locks after the first text. Use Reset chat to change it, or Move clock forward in the chat to test a later reply.</p>
   </Panel>;
 }

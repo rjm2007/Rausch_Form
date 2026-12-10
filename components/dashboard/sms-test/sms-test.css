@@ -30,7 +30,7 @@
 .smst-problems { margin: 12px 0 0; padding: 10px 10px 10px 28px; border-radius: 8px; background: #fef3f2; color: var(--error-ink); font-size: 13px; }
 .smst-note { margin: 10px 0 0; font-size: 12.5px; }
 
-.smst-phone { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto auto auto; max-width: 560px; width: 100%; margin: 0 auto; border: 1px solid var(--line); border-radius: 22px; background: var(--paper); box-shadow: var(--shadow-md); overflow: hidden; }
+.smst-phone { display: grid; grid-template-rows: auto minmax(320px, 1fr) auto auto auto auto; max-width: 560px; width: 100%; margin: 0 auto; border: 1px solid var(--line); border-radius: 22px; background: var(--paper); box-shadow: var(--shadow-md); overflow: hidden; }
 .smst-phone-head { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .smst-phone-head div { display: grid; }
 .smst-phone-head small { color: var(--muted); font-size: 12px; }
@@ -94,3 +94,8 @@
 .smst-debug { margin-top: 6px; font-size: 12px; color: var(--muted); }
 .smst-debug summary { cursor: pointer; }
 .smst-debug pre { margin: 4px 0 0; padding: 6px; border-radius: 6px; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11.5px; }
+.smst-bubble.note.smst-jump { align-self: stretch; max-width: none; display: flex; gap: 8px; align-items: center; color: var(--accent-ink); font-size: 12px; }
+.smst-bubble.note.smst-jump::before, .smst-bubble.note.smst-jump::after { content: ""; flex: 1; border-top: 1px dashed var(--line); }
+.smst-clock-jump { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px 0; border-top: 1px solid var(--line); }
+.smst-clock-jump span { margin-right: 2px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.smst-clock-jump + .smst-composer { border-top: 0; }

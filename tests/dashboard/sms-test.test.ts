@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  addTexts, applyReply, buildRequest, chatNow, heldNote, MAX_NEW_TEXTS, PHOTO_TEXT, defaultSetup, gateLabel, MAX_TEXT_CHARS, MAX_TURNS, newChat, normalizeClock, pacificWall,
+  addTexts, applyReply, buildRequest, chatClockNow, chatNow, CLOCK_JUMPS, heldNote, jumpClock, MAX_NEW_TEXTS, PHOTO_TEXT, defaultSetup, gateLabel, MAX_TEXT_CHARS, MAX_TURNS, newChat, normalizeClock, pacificWall,
   parseReply, parseStoredChats, pendingTexts, quickClock, replyErrorMessage, resetChat, SCENARIOS, sendProblem, serializeChats,
   setupProblems, setupSummary, soonVisit, splitBurst, totals, transcript, isNightWall, liveClockLabel, modelLabel, DEFAULT_MODEL, MODELS, type Chat, type Setup,
 } from '../../components/dashboard/sms-test/sms-test-data.ts';
@@ -150,6 +150,76 @@ describe('Pacific clock helpers', () => {
     const late = { ...defaultSetup(), clock_mode: 'fixed' as const, clock_at: '2026-12-10T22:50' };
     assert.equal(chatNow(late, now), '2026-12-10T22:50');
     assert.deepEqual(soonVisit(late, now), { days_from_now: 1, time: '02:00' });
+  });
+});
+
+describe('move the clock forward mid-chat', () => {
+  const now = new Date('2026-12-10T20:30:00Z'); // Thu Dec 10, 12:30 PM PST
+  const answered = (change: Partial<Setup> = {}, clockUsed = '2026-12-10T12:30:05-08:00') =>
+    applyReply(addTexts(chatWith(change), ['hi'], id, 1), okReply(['Hello!'], { clock_used: clockUsed }), id, 2);
+  const moved = (chat: Chat, jump: Parameters<typeof jumpClock>[1], at = now) => {
+    const next = jumpClock(chat, jump, at, id, 9);
+    assert.equal(typeof next, 'object', String(next));
+    return next as Chat;
+  };
+
+  it('has the four jumps', () => {
+    assert.deepEqual(CLOCK_JUMPS.map((item) => item.label), ['+1 hour', '+1 day', '+3 days', '+1 week']);
+  });
+
+  it('"now" chat: switches to fixed at the last clock_used + jump, adds a divider, keeps history at', () => {
+    const chat = moved(answered(), '3d');
+    assert.equal(chat.setup.clock_mode, 'fixed');
+    assert.equal(chat.setup.clock_at, '2026-12-13T12:30');
+    const note = chat.messages.at(-1)!;
+    assert.equal(note.role, 'note');
+    assert.equal(note.jump, true);
+    assert.equal(note.text, 'Clock moved forward 3 days: now Sun, Dec 13, 12:30 PM Pacific');
+    const request = buildRequest(addTexts(chat, ['still there?'], id, 10))!;
+    assert.deepEqual(request.clock, { mode: 'fixed', iso_pacific: '2026-12-13T12:30' });
+    assert.deepEqual(request.history, [
+      { role: 'user', text: 'hi', at: '2026-12-10T12:30:05-08:00' }, { role: 'assistant', text: 'Hello!', at: '2026-12-10T12:30:05-08:00' },
+    ]); // the divider never reaches the backend; old turns keep their clock
+    assert.deepEqual(request.new_texts, ['still there?']);
+  });
+
+  it('"now" chat later in real time: starts from the real Pacific time, never earlier', () => {
+    const later = new Date('2026-12-10T23:00:00Z'); // 3:00 PM PST, after the last turn
+    assert.equal(chatClockNow(answered(), later), '2026-12-10T15:00');
+    assert.equal(moved(answered(), '1h', later).setup.clock_at, '2026-12-10T16:00');
+  });
+
+  it('fixed chat: adds to the fixed clock; jumps stack; a night hold (08:00 next day) is never undone', () => {
+    let chat = answered({ clock_mode: 'fixed', clock_at: '2026-12-11T10:00' }, '2026-12-11T10:00:00-08:00');
+    chat = moved(moved(chat, '1d'), '1w');
+    assert.equal(chat.setup.clock_at, '2026-12-19T10:00');
+    assert.equal(chat.messages.filter((message) => message.jump).length, 2);
+    const night = answered({ clock_mode: 'fixed', clock_at: '2026-12-11T23:00' }, '2026-12-12T08:00:00-08:00');
+    assert.equal(moved(night, '1h').setup.clock_at, '2026-12-12T09:00');
+    assert.equal(moved(answered({ clock_mode: 'fixed', clock_at: '2026-12-31T23:30' }, '2026-12-31T23:30:00-08:00'), '1h').setup.clock_at, '2027-01-01T00:30');
+  });
+
+  it('refuses before the first text, while texts wait, past the 2-year window, unknown jump', () => {
+    assert.match(String(jumpClock(chatWith(), '1d', now, id, 9)), /set the clock in the chat setup/);
+    assert.match(String(jumpClock(addTexts(answered(), ['again'], id, 3), '1d', now, id, 9)), /Wait for Elliot/);
+    const far = answered({ clock_mode: 'fixed', clock_at: '2028-11-25T10:00' }, '2028-11-25T10:00:00-08:00');
+    assert.match(String(jumpClock(far, '1w', now, id, 9)), /2 years/);
+    assert.match(String(jumpClock(answered(), 'x' as never, now, id, 9)), /Pick how far/);
+    const chat = answered();
+    jumpClock(chat, '1d', now, id, 9);
+    assert.equal(chat.setup.clock_mode, 'now'); // pure: the input chat is unchanged
+  });
+
+  it('transcript keeps turn details with the reply; storage keeps the divider flag', () => {
+    let chat = answered();
+    chat = { ...chat, turns: [{ ...chat.turns[0], would_do: [{ tool: 'book_appointment', summary: 'Tue 10 AM', pretend: true }] }] };
+    chat = moved(chat, '3d');
+    chat = applyReply(addTexts(chat, ['hey'], id, 11), okReply(['Hi again']), id, 12);
+    const text = transcript(chat);
+    assert.match(text, /Elliot: Hello!\n {2}\[would do\] book_appointment: Tue 10 AM\n\(Clock moved forward 3 days: now Sun, Dec 13, 12:30 PM Pacific\)\nPatient: hey\nElliot: Hi again/);
+    const stored = parseStoredChats(serializeChats([chat]))[0];
+    assert.equal(stored.messages.filter((message) => message.jump).length, 1);
+    assert.equal(stored.setup.clock_at, '2026-12-13T12:30');
   });
 });
 

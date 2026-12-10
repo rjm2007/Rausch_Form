@@ -66,8 +66,9 @@ export type Setup = {
 };
 
 export type Role = 'user' | 'assistant' | 'note';
-/** clock: the turn's clock_used (ISO, Pacific) once answered; sent back as history[].at. */
-export type Message = { id: string; role: Role; text: string; at: number; clock?: string };
+/** clock: the turn's clock_used (ISO, Pacific) once answered; sent back as history[].at.
+ * jump: a "Clock moved forward" divider note (never sent; skipped when matching turns in the transcript). */
+export type Message = { id: string; role: Role; text: string; at: number; clock?: string; jump?: true };
 /** Opaque per-chat sandbox state from the last response (pending confirm, pretend visits, opt-out...). */
 export type SandboxState = Record<string, unknown>;
 export type Gate = { blocked_by: string | null; note: string };
@@ -186,6 +187,40 @@ export function quickClock(choice: QuickClock, now: Date): string {
 /** The chat's "now" as Pacific wall time: the fixed clock, or the real time. */
 export function chatNow(setup: Setup, now: Date): string {
   return (setup.clock_mode === 'fixed' && normalizeClock(setup.clock_at)) || pacificWall(now);
+}
+
+// --- move the clock forward mid-chat ----------------------------------------------------------------
+
+export type ClockJump = '1h' | '1d' | '3d' | '1w';
+export const CLOCK_JUMPS: ReadonlyArray<{ value: ClockJump; label: string; words: string; minutes: number }> = [
+  { value: '1h', label: '+1 hour', words: '1 hour', minutes: 60 },
+  { value: '1d', label: '+1 day', words: '1 day', minutes: 1440 },
+  { value: '3d', label: '+3 days', words: '3 days', minutes: 3 * 1440 },
+  { value: '1w', label: '+1 week', words: '1 week', minutes: 7 * 1440 },
+];
+/** The backend refuses a fixed clock more than 730 days from the real now; stay a little inside that. */
+export const MAX_CLOCK_AHEAD_DAYS = 720;
+
+/** Where the chat's clock is now (Pacific wall): the setup clock (fixed, or the real time), but never earlier
+ * than the last turn's clock_used (a night hold answers at 08:00 the next morning). */
+export function chatClockNow(chat: Chat, now: Date): string {
+  const base = chatNow(chat.setup, now);
+  const last = normalizeClock(chat.turns.at(-1)?.clock_used);
+  return last && last > base ? last : base;
+}
+
+/** Moves the chat's clock forward (never back): the setup switches to a fixed clock at the new time, so later
+ * turns use it, and a divider note goes in the thread. Earlier texts keep their own clock (history[].at), so the
+ * backend sees the gap. Returns the problem in plain words instead when it cannot move now. */
+export function jumpClock(chat: Chat, jump: ClockJump, now: Date, newId: () => string, at: number): Chat | string {
+  const step = CLOCK_JUMPS.find((item) => item.value === jump);
+  if (!step) return 'Pick how far to move the clock.';
+  if (!started(chat)) return 'Before the first text, set the clock in the chat setup.';
+  if (pendingTexts(chat).length) return 'Wait for Elliot’s reply (or press Retry) before moving the clock.';
+  const to = shiftWall(chatClockNow(chat, now), 0, step.minutes);
+  if (to > shiftWall(pacificWall(now), MAX_CLOCK_AHEAD_DAYS)) return 'The test clock cannot go more than about 2 years ahead. Start a new chat instead.';
+  const note: Message = { id: newId(), role: 'note', text: `Clock moved forward ${step.words}: now ${wallLabel(to)} Pacific`, at, jump: true };
+  return { ...chat, setup: { ...chat.setup, clock_mode: 'fixed', clock_at: to }, messages: [...chat.messages, note], updated: at };
 }
 
 /** "Starts in under 12 hours": a visit 3 hours after the chat's clock, on the 15 minutes. */
@@ -457,7 +492,8 @@ export function transcript(chat: Chat): string {
     const message = chat.messages[index];
     lines.push(message.role === 'user' ? `Patient: ${message.text}` : message.role === 'assistant' ? `Elliot: ${message.text}` : `(${message.text})`);
     const next = chat.messages[index + 1];
-    const endOfReply = message.role !== 'user' && (!next || next.role === 'user');
+    // A clock divider sits between Elliot's reply and the next text: the turn's details stay with the reply.
+    const endOfReply = message.role !== 'user' && !message.jump && (!next || next.role === 'user' || Boolean(next.jump));
     if (endOfReply && chat.turns[turnIndex]) {
       const turn = chat.turns[turnIndex];
       turnIndex += 1;
@@ -517,7 +553,7 @@ export function parseStoredChats(raw: string | null): Chat[] {
     if (typeof c.id !== 'string' || !c.id) continue;
     const messages = Array.isArray(c.messages) ? c.messages.filter((m): m is Message => Boolean(m) && typeof m === 'object'
       && typeof (m as Message).id === 'string' && ['user', 'assistant', 'note'].includes((m as Message).role) && typeof (m as Message).text === 'string')
-      .map((m) => ({ id: m.id, role: m.role, text: m.text, at: typeof m.at === 'number' ? m.at : 0, ...(typeof m.clock === 'string' && m.clock ? { clock: m.clock } : {}) })) : [];
+      .map((m) => ({ id: m.id, role: m.role, text: m.text, at: typeof m.at === 'number' ? m.at : 0, ...(typeof m.clock === 'string' && m.clock ? { clock: m.clock } : {}), ...(m.jump === true && m.role === 'note' ? { jump: true as const } : {}) })) : [];
     const turns = Array.isArray(c.turns) ? c.turns.filter((t) => t && typeof t === 'object').map((t) => {
       const turn = t as Record<string, unknown>;
       const parsed = parseReply(turn);
