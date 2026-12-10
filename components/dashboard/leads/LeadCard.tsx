@@ -12,6 +12,11 @@ export function MapPinIcon() {
   </svg>;
 }
 
+/** SMS placeholder lead: someone texted and no lead or patient is on file for the number. */
+export function UnknownTag() {
+  return <span className="status-pill unknown-texter" title="Texted us; no lead on file for this number"><i aria-hidden="true">?</i>Unknown</span>;
+}
+
 export function BlockedTag() {
   return <span className="status-pill blocked"><i aria-hidden="true">⊘</i>Number blocked</span>;
 }
@@ -47,6 +52,7 @@ export function LeadCard({ card, onOpen, dragging = false, onDragStart, onDragEn
     <span className="card-tags">
       <StatusBadge stage={card.stage} paused={paused} />
       {card.number_block && <BlockedTag />}
+      {card.unknown_texter && <UnknownTag />}
       <SourceChip kind={card.kind} />
       <CallCountChip count={card.call_count} />
     </span>

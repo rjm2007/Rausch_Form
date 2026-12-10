@@ -27,6 +27,10 @@ export type LeadRow = {
   callback_notes: string | null;
   notes: string | null;
   created_at: string | null;
+  /** Raw leads.metadata.sms_needs_staff (card reads only; parsed by crm-shape smsNeedsStaff). */
+  sms_needs_staff?: unknown;
+  /** leads.metadata.placeholder = true: the SMS agent's placeholder lead for a texter with no lead (card reads only). */
+  sms_placeholder?: boolean | null;
 };
 
 export type InboundCallRow = {
@@ -99,7 +103,8 @@ export type NotificationSummaryRow = {
 export type NotificationRow = NotificationSummaryRow & { id: string; error: string | null; created_at: string | null };
 
 export type SmsSummaryRow = { lead_id: string | null; direction: string | null; role: string | null };
-export type SmsRow = SmsSummaryRow & { id: string; message: string | null; created_at: string | null };
+/** intent: null = intro text (scheduler), 'elliot' / 'elliot_auto' = SMS agent reply. The new `status` column (migration 011) is NOT read. */
+export type SmsRow = SmsSummaryRow & { id: string; message: string | null; created_at: string | null; intent: string | null };
 
 export type LeadPatch = Partial<Pick<LeadRow, "queue_status" | "lead_outcome" | "call_attempts" | "sms_sent_at">> & { updated_at: string };
 /** One board stage move: the website lead's new fields and/or new inbound crm_status values, written together. */
@@ -170,7 +175,15 @@ const APPOINTMENT_COLUMNS = [
 const CALL_SUMMARY_COLUMNS = ["lead_id", "call_status", "outcome", "duration_seconds"];
 const CALL_COLUMNS = ["id", "called_at", "created_at", "notes", "call_direction", "structured_output", "started_at", "ended_at", ...CALL_SUMMARY_COLUMNS];
 const SMS_SUMMARY_COLUMNS = ["lead_id", "direction", "role"];
-const SMS_COLUMNS = ["id", "message", "created_at", ...SMS_SUMMARY_COLUMNS];
+const SMS_COLUMNS = ["id", "message", "created_at", "intent", ...SMS_SUMMARY_COLUMNS];
+
+/**
+ * Two small SMS-agent values from leads.metadata (column exists since migration 005; no migration 011 needed),
+ * added to the card reads only: the needs-staff flag object and the placeholder boolean.
+ */
+function leadSmsFlags(db: Sql): Fragment {
+  return db`metadata->'sms_needs_staff' as sms_needs_staff, (metadata->>'placeholder') = 'true' as sms_placeholder`;
+}
 
 /** Snapshot call/SMS metrics cover this many recent days, so the tables are never read in full. */
 export const ACTIVITY_WINDOW_DAYS = 90;
@@ -250,7 +263,7 @@ export async function loadReferenceRows(): Promise<ReferenceRows> {
 export async function loadCardRows(): Promise<CardRows> {
   const db = sql();
   const [leads, inboundCalls, callStats] = await Promise.all([
-    readAll<LeadRow>("leads", db`select ${db(LEAD_COLUMNS)} from leads order by created_at desc, id`),
+    readAll<LeadRow>("leads", db`select ${db(LEAD_COLUMNS)}, ${leadSmsFlags(db)} from leads order by created_at desc, id`),
     readAll<InboundCallRow>("inbound_calls", db`select ${db(INBOUND_COLUMNS)} from inbound_calls order by created_at desc, id`),
     readAll<CallStatsRow>("call_logs", db`select lead_id, count(*)::int as call_count,
         max(coalesce(started_at, called_at, created_at)) as last_call_at
@@ -274,7 +287,7 @@ export async function loadCardGroupRows(id: string): Promise<CardRows | null> {
   let inboundCalls: InboundCallRow[] = call ? [call] : [];
   if (key) {
     [leads, inboundCalls] = await Promise.all([
-      readAll<LeadRow>("leads", db`select ${db(LEAD_COLUMNS)} from leads where ${last10(db, "phone")} = ${key} order by created_at desc, id`),
+      readAll<LeadRow>("leads", db`select ${db(LEAD_COLUMNS)}, ${leadSmsFlags(db)} from leads where ${last10(db, "phone")} = ${key} order by created_at desc, id`),
       loadInboundCallsByPhone(key),
     ]);
   }
@@ -372,7 +385,7 @@ export async function loadCallRows(query: CallRowQuery): Promise<CallListRows> {
 
 export async function getLead(id: string): Promise<LeadRow | null> {
   const db = sql();
-  return readOne<LeadRow>("leads", db`select ${db(LEAD_COLUMNS)} from leads where id = ${id}`);
+  return readOne<LeadRow>("leads", db`select ${db(LEAD_COLUMNS)}, ${leadSmsFlags(db)} from leads where id = ${id}`);
 }
 
 export async function getInboundCall(id: string): Promise<InboundCallRow | null> {
@@ -381,13 +394,29 @@ export async function getInboundCall(id: string): Promise<InboundCallRow | null>
 }
 
 /** AI calls and texts for one website lead (all time; one lead has few rows). */
-export async function loadLeadActivity(leadId: string): Promise<{ callLogs: CallLogRow[]; smsMessages: SmsRow[] }> {
+export async function loadLeadActivity(leadId: string): Promise<{ callLogs: CallLogRow[]; smsMessages: SmsRow[]; smsNeedsStaff: unknown; smsDoNotText: unknown }> {
   const db = sql();
-  const [callLogs, smsMessages] = await Promise.all([
+  const [callLogs, smsMessages, smsFlags] = await Promise.all([
     readAll<CallLogRow>("call_logs", db`select ${db(CALL_COLUMNS)} from call_logs where lead_id = ${leadId} order by created_at, id`),
     readAll<SmsRow>("sms_conversations", db`select ${db(SMS_COLUMNS)} from sms_conversations where lead_id = ${leadId} order by created_at, id`),
+    loadLeadSmsFlags(leadId),
   ]);
-  return { callLogs, smsMessages };
+  return { callLogs, smsMessages, ...smsFlags };
+}
+
+/**
+ * Raw leads.metadata.sms_needs_staff ({reason, at, best_time}, written by the SMS agent) and
+ * leads.metadata.do_not_text (STOP / "stop texting me") for ONE lead. Single-lead query only (never in the
+ * snapshot). A read error gives nulls so the page still loads.
+ */
+async function loadLeadSmsFlags(leadId: string): Promise<{ smsNeedsStaff: unknown; smsDoNotText: unknown }> {
+  const db = sql();
+  try {
+    const row = await readOne<{ flag: unknown; dnt: unknown }>("leads", db`select metadata->'sms_needs_staff' as flag, metadata->'do_not_text' as dnt from leads where id = ${leadId}`);
+    return { smsNeedsStaff: row?.flag ?? null, smsDoNotText: row?.dnt ?? null };
+  } catch {
+    return { smsNeedsStaff: null, smsDoNotText: null };
+  }
 }
 
 /** Every inbound call from a phone number (matched on its last 10 digits), newest first. */

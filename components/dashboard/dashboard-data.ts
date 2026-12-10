@@ -170,6 +170,9 @@ export type CallSession = {
   transcript: TranscriptMessage[] | null;
 };
 
+/** leads.metadata.sms_needs_staff written by the SMS agent (Elliot) when a texter needs a person. */
+export type SmsNeedsStaff = { reason: string; at: string | null; best_time: string | null };
+
 /** One text in the lead's SMS thread (sms_conversations + notification_log). */
 export type LeadMessage = {
   id: string;
@@ -220,6 +223,10 @@ export type LeadCard = Lead & {
   first_seen_at: string;
   /** Stages this card may be moved to (drop targets). */
   allowed_stages: LeadStage[];
+  /** The SMS agent asked staff to follow up (leads.metadata.sms_needs_staff set). */
+  sms_needs_staff?: boolean;
+  /** SMS placeholder lead for a texter with no lead on file ("Unknown texter ***1234"): shows an 'Unknown' tag. */
+  unknown_texter?: boolean;
 };
 
 export type StageColumn = { items: LeadCard[]; next_cursor: string | null; total: number; hidden: boolean };
@@ -230,6 +237,8 @@ export type BoardPage = {
   total_per_stage: Record<LeadStage, number>;
   /** Only when date = smart: per-stage totals with no date limit (for 'of N · last 30 days'). */
   all_time_per_stage: Record<LeadStage, number> | null;
+  /** Cards matching every other filter that need staff (SMS) or are unknown texters (the 'Needs staff / Unknown' count). */
+  needs_staff_total?: number;
 };
 
 export type CardPage = {
@@ -238,6 +247,7 @@ export type CardPage = {
   total: number;
   total_per_stage: Record<LeadStage, number>;
   all_time_per_stage: Record<LeadStage, number> | null;
+  needs_staff_total?: number;
 };
 
 export type CallRow = {
@@ -308,6 +318,10 @@ export type LeadDetail = {
   events: Array<Record<string, unknown>>;
   /** Oldest first (chat order). */
   messages: LeadMessage[];
+  /** SMS agent asked staff to follow up (leads.metadata.sms_needs_staff); null/absent when not flagged. */
+  sms_needs_staff?: SmsNeedsStaff | null;
+  /** leads.metadata.do_not_text: the texter opted out of texts (STOP / asked in words). */
+  sms_do_not_text?: boolean;
   /** Newest first. */
   calls: CallSession[];
   /** Newest first by start. */

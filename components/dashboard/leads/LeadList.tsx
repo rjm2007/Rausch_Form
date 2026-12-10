@@ -6,7 +6,7 @@ import { formatPhone } from '../page-parts';
 import { StatusBadge } from '../ui';
 import { useInfiniteScroll } from '../use-infinite-scroll';
 import { CallCountChip, SourceChip } from './CallerChips';
-import { BlockedTag } from './LeadCard';
+import { BlockedTag, UnknownTag } from './LeadCard';
 import { LoadingMore } from './BoardColumn';
 import type { PagedList } from './use-paged-cards';
 
@@ -29,7 +29,7 @@ export function LeadList({ list, onLoadMore }: { list: PagedList | null; onLoadM
         <tbody>
           {list?.items.map((card) => <tr key={card.id} className={`row-${card.stage} ${card.number_block ? 'row-blocked' : ''}`}>
             <td><strong>{card.full_name}</strong><small>{formatPhone(card.phone) ?? card.display_id}</small></td>
-            <td><span className="card-tags"><StatusBadge stage={card.stage} paused={card.cadence_state === 'paused'} />{card.number_block && <BlockedTag />}</span></td>
+            <td><span className="card-tags"><StatusBadge stage={card.stage} paused={card.cadence_state === 'paused'} />{card.number_block && <BlockedTag />}{card.unknown_texter && <UnknownTag />}</span></td>
             <td>{card.owner ?? 'Unassigned'}</td>
             <td><span className="card-tags"><SourceChip kind={card.kind} /><CallCountChip count={card.call_count} /></span></td>
             <td>{card.next_step ?? 'No planned action'}</td>

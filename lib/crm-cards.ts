@@ -14,7 +14,7 @@
 //   call's visit is live; else the lead's stage.
 
 import { emptyStageCounts, LEAD_STAGES, type BoardPage, type CallerKind, type CardPage, type Lead, type LeadCard, type LeadStage, type LeadStats, type StageColumn } from '../components/dashboard/dashboard-data.ts';
-import { addDays, callerGroups, clinicDay, clinicTimeToUtc, isSingleCallerPhone, normalizeName, phoneLast10, phoneSearchDigits, stageWithVisits, timeOf, type LiveVisitIndex } from './crm-shape.ts';
+import { addDays, callerGroups, clinicDay, clinicTimeToUtc, isSingleCallerPhone, normalizeName, phoneLast10, phoneSearchDigits, smsNeedsStaff, stageWithVisits, timeOf, type LiveVisitIndex } from './crm-shape.ts';
 import { resolveDateRange, smartRecentFrom, SMART_LIMITED_STAGES, type LeadFilters } from './lead-filters.ts';
 import type { CallStatsRow, CardRows, InboundCallRow, LeadRow } from './db.ts';
 
@@ -107,6 +107,28 @@ export function leadFromInbound(row: InboundCallRow, hasLiveVisit?: boolean): Le
     number_block: null,
   };
 }
+
+// ---- SMS agent flags ----
+
+/**
+ * Name prefixes of the SMS agent's placeholder lead for a texter with no lead on file. Same values as the
+ * backend app/db/leads.py PLACEHOLDER_NAME_PREFIXES: current "Unknown texter ***1234", old "Text from ***1234".
+ */
+export const PLACEHOLDER_NAME_PREFIXES: readonly string[] = ['Unknown texter ***', 'Text from ***'];
+
+/** True for the SMS agent's placeholder lead (metadata.placeholder, or its placeholder name). */
+export function isUnknownTexter(row: Pick<LeadRow, 'full_name' | 'sms_placeholder'> | null): boolean {
+  if (!row) return false;
+  if (row.sms_placeholder === true) return true;
+  const name = str(row.full_name);
+  return PLACEHOLDER_NAME_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
+
+/** True when the SMS agent asked staff to follow up (leads.metadata.sms_needs_staff has a reason or time). */
+export const leadNeedsStaff = (row: Pick<LeadRow, 'sms_needs_staff'> | null): boolean => !!row && smsNeedsStaff(row.sms_needs_staff) !== null;
+
+/** The 'Needs staff / Unknown' filter: SMS needs-staff flag or unknown texter. */
+export const isStaffCard = (record: Pick<CardRecord, 'card'>): boolean => !!(record.card.sms_needs_staff || record.card.unknown_texter);
 
 // ---- Cards ----
 
@@ -233,6 +255,8 @@ function makeRecord(lead: LeadRow | null, calls: InboundCallRow[], stats: CallSt
     first_seen_at: firstSeen,
     // A lead whose visits were all cancelled shows as Closed; Booked would only bounce back, so it is not offered.
     allowed_stages: allowedStages(kind, built.inboundLiveVisit).filter((stage) => !(stage === 'booked' && built.lead.next_step === VISIT_CANCELLED)),
+    sms_needs_staff: leadNeedsStaff(lead),
+    unknown_texter: isUnknownTexter(lead),
   };
   const names = [lead?.full_name, ...sorted.map((call) => call.caller_name)];
   return {
@@ -326,7 +350,8 @@ export function cardMatcher(filters: LeadFilters, todayClinicDay: string): CardM
     base: (r) => (filters.source === 'all' || r.card.kind === 'both' || r.card.kind === filters.source)
       && (!filters.location || r.card.location === filters.location)
       && (!filters.owner || (r.card.owner ?? 'Unassigned') === filters.owner)
-      && matchesSearch(r, filters.q),
+      && matchesSearch(r, filters.q)
+      && (!filters.staff || isStaffCard(r)),
     date: (r) => {
       if (smartLimit) return !SMART_LIMITED_STAGES.includes(r.card.stage) || fieldMs(r, filters) >= recentFromMs;
       return !window || inWindow(fieldMs(r, filters), window);
@@ -429,6 +454,12 @@ export function pageCards(sorted: CardRecord[], cursor: string | null, limit: nu
 
 // ---- Board and list pages ----
 
+/** Cards matching every filter except 'Needs staff / Unknown' itself that are staff cards (the filter's count). */
+export function needsStaffTotal(records: CardRecord[], filters: LeadFilters, todayClinicDay: string): number {
+  const m = cardMatcher({ ...filters, staff: false }, todayClinicDay);
+  return records.filter((r) => isStaffCard(r) && m.base(r) && m.date(r) && m.status(r)).length;
+}
+
 function stageTotals(records: CardRecord[], m: CardMatcher) {
   const base = records.filter(m.base);
   const dated = base.filter(m.date);
@@ -450,6 +481,7 @@ export function buildBoardPage(records: CardRecord[], filters: LeadFilters, toda
     total: LEAD_STAGES.reduce((n, stage) => n + (columns[stage].hidden ? 0 : perStage[stage]), 0),
     total_per_stage: perStage,
     all_time_per_stage: smartLimitApplies(filters) ? allTime : null,
+    needs_staff_total: needsStaffTotal(records, filters, todayClinicDay),
   };
 }
 
@@ -463,6 +495,7 @@ export function buildCardsPage(records: CardRecord[], filters: LeadFilters, toda
     total: matching.length,
     total_per_stage: perStage,
     all_time_per_stage: smartLimitApplies(filters) ? allTime : null,
+    needs_staff_total: needsStaffTotal(records, filters, todayClinicDay),
   };
 }
 

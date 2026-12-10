@@ -1,6 +1,6 @@
 'use client';
 
-import { DATE_PRESETS, DEFAULT_LEAD_FILTERS, isDefaultLeadFilters, type LeadFilters, type SourceFilter } from '@/lib/lead-filters';
+import { DATE_PRESETS, DEFAULT_LEAD_FILTERS, isDefaultLeadFilters, STAFF_FILTER_LABEL, type LeadFilters, type SourceFilter } from '@/lib/lead-filters';
 import { SelectMenu } from '../dashboard-controls';
 import { DateFilter } from './DateFilter';
 import { MapPinIcon } from './LeadCard';
@@ -21,10 +21,12 @@ type FilterBarProps = {
   /** The header's clinic; shown (and used) when the URL has no location. null = all. */
   defaultLocation: string | null;
   owners: readonly string[];
+  /** Leads matching the other filters that need staff (SMS) or are unknown texters; null while loading. */
+  staffCount: number | null;
 };
 
-/** Shared Board/List filters: date, source, status, location, owner. */
-export function FilterBar({ filters, onChange, locations, defaultLocation, owners }: FilterBarProps) {
+/** Shared Board/List filters: date, source, status, location, owner, needs staff / unknown texter. */
+export function FilterBar({ filters, onChange, locations, defaultLocation, owners, staffCount }: FilterBarProps) {
   const set = (patch: Partial<LeadFilters>) => onChange({ ...filters, ...patch });
   const shownLocation = filters.location === ALL_LOCATIONS ? null : filters.location ?? defaultLocation;
   const ownerOptions = Array.from(new Set([UNASSIGNED, ...owners]));
@@ -62,6 +64,15 @@ export function FilterBar({ filters, onChange, locations, defaultLocation, owner
       onChange={(owner) => set({ owner: owner === ALL_OWNERS_LABEL ? null : owner })}
       options={[ALL_OWNERS_LABEL, ...ownerOptions].map((label) => ({ value: label, label }))}
     />
+    <button
+      type="button"
+      className={`fbtn staff-filter ${filters.staff ? 'on' : ''}`}
+      aria-pressed={filters.staff}
+      title="Leads the SMS agent flagged for staff, and texters with no lead on file"
+      onClick={() => set({ staff: !filters.staff })}
+    >
+      {STAFF_FILTER_LABEL}{staffCount !== null && <span className="fbtn-count" aria-label={`${staffCount} leads`}>{staffCount}</span>}
+    </button>
     {!isDefaultLeadFilters(filters) && <button type="button" className="text-button filter-clear" onClick={() => onChange(DEFAULT_LEAD_FILTERS)}>Clear filters</button>}
   </div>;
 }

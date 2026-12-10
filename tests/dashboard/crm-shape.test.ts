@@ -378,7 +378,7 @@ describe('calls', () => {
 // ---- Texts and timeline ----
 
 describe('messages', () => {
-  const texts: SmsRow[] = [{ id: uuid(80), lead_id: uuid(50), direction: 'outbound', role: 'assistant', message: 'Hi there', created_at: '2026-11-30T17:01:00Z' }];
+  const texts: SmsRow[] = [{ id: uuid(80), lead_id: uuid(50), direction: 'outbound', role: 'assistant', message: 'Hi there', created_at: '2026-11-30T17:01:00Z', intent: null }];
   const notifications: NotificationRow[] = [
     { id: uuid(81), lead_id: uuid(50), appointment_id: null, notification_type: 'sms_lead_intro', channel: 'sms', status: 'sent', error: null, created_at: '2026-11-30T17:01:00Z' },
     { id: uuid(82), lead_id: uuid(50), appointment_id: uuid(1), notification_type: 'sms_appointment_booked', channel: 'sms', status: 'failed', error: 'Twilio error status=400 code=21408 to=***7790', created_at: '2026-12-01T18:05:00Z' },

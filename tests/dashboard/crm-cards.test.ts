@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  buildBoardPage, buildCards, buildCardsPage, decodeCursor, encodeCursor, filteredCards, findCard, leadStats, pageCards, parsePageParams,
+  buildBoardPage, buildCards, buildCardsPage, decodeCursor, encodeCursor, filteredCards, findCard, isUnknownTexter, leadStats, pageCards, parsePageParams,
   planStageMove, sortCards, CursorError, type CardRecord,
 } from '../../lib/crm-cards.ts';
 import { buildLiveVisitIndex } from '../../lib/crm-shape.ts';
@@ -338,5 +338,50 @@ describe('board and list pages', () => {
     assert.equal(stats.total, 60);
     assert.equal(stats.created_by_day.length, 14);
     assert.equal(stats.created_by_day.at(-1)!.day, TODAY);
+  });
+});
+
+describe('SMS agent: needs staff / unknown texter', () => {
+  const flagged = lead({ id: uuid(901), full_name: 'Pat Flagged', phone: '9495550901', queue_status: 'manual_follow_up',
+    sms_needs_staff: { reason: 'wants a callback', at: '2026-12-06T18:00:00Z' } });
+  const unknownNew = lead({ id: uuid(902), full_name: 'Unknown texter ***0902', phone: '9495550902', queue_status: 'manual_follow_up', sms_placeholder: true });
+  const unknownOld = lead({ id: uuid(903), full_name: 'Text from ***0903', phone: '9495550903', queue_status: 'manual_follow_up' });
+  const cleared = lead({ id: uuid(904), full_name: 'Sam Cleared', phone: '9495550904', sms_needs_staff: null });
+  const emptyFlag = lead({ id: uuid(905), full_name: 'Kim Empty', phone: '9495550905', sms_needs_staff: {} });
+  const plain = lead({ id: uuid(906), full_name: 'Lee Plain', phone: '9495550906' });
+  const records = cards({ leads: [flagged, unknownNew, unknownOld, cleared, emptyFlag, plain] });
+
+  it('marks needs-staff and unknown-texter cards (new name, old name, metadata.placeholder)', () => {
+    assert.equal(byId(records, uuid(901)).sms_needs_staff, true);
+    assert.equal(byId(records, uuid(901)).unknown_texter, false);
+    assert.equal(byId(records, uuid(902)).unknown_texter, true);
+    assert.equal(byId(records, uuid(903)).unknown_texter, true);
+    for (const n of [904, 905, 906]) {
+      assert.equal(byId(records, uuid(n)).sms_needs_staff, false);
+      assert.equal(byId(records, uuid(n)).unknown_texter, false);
+    }
+    assert.equal(isUnknownTexter({ full_name: 'Pat Placeholder', sms_placeholder: true }), true);
+    assert.equal(isUnknownTexter({ full_name: 'Text from mom', sms_placeholder: null }), false);
+    assert.equal(isUnknownTexter(null), false);
+  });
+
+  it('staff filter keeps only those cards, and both pages report the count', () => {
+    const want = [uuid(901), uuid(902), uuid(903)].sort();
+    const list = buildCardsPage(records, filters({ staff: true }), TODAY, { stage: null, cursor: null, limit: 50 });
+    assert.deepEqual(list.items.map((c) => c.id).sort(), want);
+    assert.equal(list.total, 3);
+    assert.equal(list.needs_staff_total, 3);
+    const all = buildCardsPage(records, filters(), TODAY, { stage: null, cursor: null, limit: 50 });
+    assert.equal(all.total, 6);
+    assert.equal(all.needs_staff_total, 3);
+    const board = buildBoardPage(records, filters({ staff: true }), TODAY, 25);
+    assert.equal(board.total, 3);
+    assert.equal(board.needs_staff_total, 3);
+    assert.deepEqual(filteredCards(records, filters({ staff: true }), TODAY).map((c) => c.id).sort(), want);
+  });
+
+  it('count follows the other filters (search, status)', () => {
+    assert.equal(buildCardsPage(records, filters({ q: 'flagged' }), TODAY, { stage: null, cursor: null, limit: 50 }).needs_staff_total, 1);
+    assert.equal(buildCardsPage(records, filters({ status: ['new'] }), TODAY, { stage: null, cursor: null, limit: 50 }).needs_staff_total, 0);
   });
 });

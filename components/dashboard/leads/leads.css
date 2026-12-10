@@ -131,6 +131,8 @@
 .lead-card .status-pill { font-size: 12.5px; }
 .lead-card .version { font-size: 11px; background: #e8f7fd; color: #087c9e; border-color: #b7e2ef; }
 .card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.status-pill.unknown-texter { --status: #64748b; --wash: #f1f3f6; }
+.status-pill.unknown-texter > i { font-style: normal; font-weight: 800; }
 .next { width: 100%; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); color: var(--accent-ink); font-size: 13px; line-height: 1.4; }
 .next.attention-reason { color: var(--amber); }
 .last-call { color: var(--muted); font-size: 12.5px; }
@@ -170,6 +172,7 @@ tr.skeleton-row:hover { background: none; }
 [data-theme="dark"] .pipeline-column header small { background: var(--paper); }
 [data-theme="dark"] .next { color: var(--accent-ink); }
 [data-theme="dark"] .next.attention-reason { color: #f0b464; }
+[data-theme="dark"] .status-pill.unknown-texter { --status: #b4bfd0; --wash: #232a36; }
 [data-theme="dark"] .lead-card.is-blocked { border-color: #6b2a26; background: #2a1517; box-shadow: inset 4px 0 0 #ff9a8f; }
 [data-theme="dark"] .lead-card.is-blocked:hover { border-color: #8f3a33; }
 [data-theme="dark"] .lead-card .version { background: #12313f; color: #73d2ec; border-color: #235268; }

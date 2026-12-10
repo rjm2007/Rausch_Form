@@ -6,7 +6,7 @@ import {
 import {
   addDays, buildAppointmentContext, bookedMetrics, callDuration, callOutcome, clinicDay, clinicTimeToUtc, buildMessages, buildTimeline,
   callSessionFromInbound, callSessionFromLog, linkedVisitsById, buildLiveVisitIndex, inboundCallOutcome, inboundCancelledIds, isSingleCallerPhone,
-  newestFirst, phoneLast10, pickNextVisit, timeOf, toCalendarAppointments, toClinicians, toClinics, visitCaseResolver,
+  newestFirst, phoneLast10, pickNextVisit, smsNeedsStaff, metadataFlag, timeOf, toCalendarAppointments, toClinicians, toClinics, visitCaseResolver,
 } from "@/lib/crm-shape";
 import {
   buildBoardPage, buildCards, buildCardsPage, compareKeys, countByStage, filteredCards, findCard, inboundCallTime, leadFromRow,
@@ -248,7 +248,7 @@ async function loadCaseRows(record: CardRecord, groupRows: CardRows) {
   const appointmentIds = inboundCalls.flatMap((call) => (call.appointment_id ? [call.appointment_id] : []));
   const phone = leadId ? null : phoneLast10(record.card.phone);
   const [activity, appointments] = await Promise.all([
-    leadId ? loadLeadActivity(leadId) : Promise.resolve({ callLogs: [] as CallLogRow[], smsMessages: [] as SmsRow[] }),
+    leadId ? loadLeadActivity(leadId) : Promise.resolve({ callLogs: [] as CallLogRow[], smsMessages: [] as SmsRow[], smsNeedsStaff: null as unknown, smsDoNotText: null as unknown }),
     loadCaseAppointments({ leadId, appointmentIds, phoneLast10: phone && isSingleCallerPhone(groupRows.inboundCalls) ? phone : null }),
   ]);
   const touching = await loadInboundCallsForAppointments(appointments.map((a: AppointmentRow) => a.id));
@@ -299,7 +299,7 @@ export async function buildRealLeadDetail(id: string): Promise<LeadDetail | null
       first_call_at: calls.length ? new Date(Math.min(...calls.map((call) => timeOf(call.started_at)).filter(Number.isFinite))).toISOString() : null,
       last_call_at: card.last_call_at,
     } : null,
-    events: [], messages, calls, appointments,
+    events: [], messages, sms_needs_staff: smsNeedsStaff(caseRows.smsNeedsStaff), sms_do_not_text: metadataFlag(caseRows.smsDoNotText), calls, appointments,
     next_visit_id: pickNextVisit(appointments, new Date())?.id ?? null,
     timeline, history: [], cadence_actions: [], cadence_version: null,
   };

@@ -6,7 +6,7 @@
 
 import type {
   AppointmentStatus, CalendarAppointment, CallOutcome, CallOutcomeLabel, CallSession, Clinic, Clinician,
-  LeadMessage, LeadStage, Metrics, TimelineEntry, TranscriptMessage,
+  LeadMessage, LeadStage, Metrics, SmsNeedsStaff, TimelineEntry, TranscriptMessage,
 } from '../components/dashboard/dashboard-data.ts';
 import { calendarHref } from '../components/dashboard/calendar/calendar-url.ts';
 import type {
@@ -662,12 +662,39 @@ export function smsFailureReason(error: string | null | undefined): string {
  * The lead's SMS thread, oldest first: stored conversation texts plus the logged sends
  * from notification_log ({@link isShownLogText} drops duplicate intros).
  */
+/** SMS agent intents (sms_conversations.intent) shown as 'Elliot'. */
+const ELLIOT_INTENTS = new Set(['elliot', 'elliot_auto']);
+
+/** Label of a stored text: inbound 'Reply', SMS agent 'Elliot', no intent 'Intro text', anything else 'Text'. */
+export function storedTextLabel(m: Pick<SmsRow, 'direction' | 'role' | 'intent'>): string {
+  if (m.direction === 'inbound' || m.role === 'user') return 'Reply';
+  const intent = norm(m.intent);
+  if (!intent) return 'Intro text';
+  return ELLIOT_INTENTS.has(intent) ? 'Elliot' : 'Text';
+}
+
+/** A leads.metadata boolean (do_not_text ...): true / "true" / 1 -> true; anything else false. */
+export function metadataFlag(raw: unknown): boolean {
+  return raw === true || raw === 1 || (typeof raw === 'string' && raw.trim().toLowerCase() === 'true');
+}
+
+/** Parses leads.metadata.sms_needs_staff (set by the SMS agent's handoff_to_staff); null when absent or cleared. */
+export function smsNeedsStaff(raw: unknown): SmsNeedsStaff | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const flag = raw as Record<string, unknown>;
+  const reason = str(flag.reason).trim();
+  const at = str(flag.at).trim() || null;
+  const bestTime = str(flag.best_time).trim() || null;
+  if (!reason && !at) return null;
+  return { reason: reason || 'Needs a staff follow-up', at, best_time: bestTime };
+}
+
 export function buildMessages(texts: SmsRow[], notifications: NotificationRow[]): LeadMessage[] {
   const fromTexts = texts.map((m): LeadMessage => {
     const inbound = m.direction === 'inbound' || m.role === 'user';
     return {
       id: m.id, direction: inbound ? 'inbound' : 'outbound', occurred_at: str(m.created_at),
-      body: str(m.message) || null, label: inbound ? 'Reply' : 'Intro text',
+      body: str(m.message) || null, label: storedTextLabel(m),
       delivery_status: inbound ? 'received' : 'delivered', failure_reason: null,
     };
   });

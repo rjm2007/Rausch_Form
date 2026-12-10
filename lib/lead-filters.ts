@@ -21,10 +21,12 @@ export type LeadFilters = {
   location: string | null;
   owner: string | null;
   q: string;
+  /** Only cards the SMS agent flagged for staff (leads.metadata.sms_needs_staff) or unknown texters (placeholder leads). URL `staff=1`. */
+  staff: boolean;
 };
 
 export const DEFAULT_LEAD_FILTERS: LeadFilters = {
-  preset: 'smart', field: 'activity', from: null, to: null, source: 'all', status: [], location: null, owner: null, q: '',
+  preset: 'smart', field: 'activity', from: null, to: null, source: 'all', status: [], location: null, owner: null, q: '', staff: false,
 };
 
 export const DATE_PRESETS: readonly DatePreset[] = ['smart', 'all', 'today', 'yesterday', 'last7', 'last30', 'last60', 'last90', 'this_month', 'last_month', 'custom'];
@@ -147,6 +149,7 @@ export function parseLeadFilters(params: Params): LeadFilters {
     location: parseLocation(params.get('location')),
     owner: text(params.get('owner')) || null,
     q: text(params.get('q') ?? params.get('search')),
+    staff: ['1', 'true'].includes(text(params.get('staff')).toLowerCase()),
   };
 }
 
@@ -165,6 +168,7 @@ export function serializeLeadFilters(f: LeadFilters): URLSearchParams {
   if (f.location) out.set('location', f.location);
   if (f.owner) out.set('owner', f.owner);
   if (f.q.trim()) out.set('q', f.q.trim());
+  if (f.staff) out.set('staff', '1');
   return out;
 }
 
@@ -185,6 +189,9 @@ export function customRangeLabel(from: string | null, to: string | null): string
 
 export type FilterChip = { key: keyof LeadFilters | 'date'; label: string };
 
+/** Label of the SMS "needs staff / unknown texter" filter (button and chip). */
+export const STAFF_FILTER_LABEL = 'Needs staff / Unknown';
+
 /** Active (non-default) filters as removable chips, in filter-bar order. */
 export function filterChips(f: LeadFilters): FilterChip[] {
   const chips: FilterChip[] = [];
@@ -197,6 +204,7 @@ export function filterChips(f: LeadFilters): FilterChip[] {
   if (f.location) chips.push({ key: 'location', label: `Location: ${f.location}` });
   if (f.owner) chips.push({ key: 'owner', label: `Owner: ${f.owner}` });
   if (f.q.trim()) chips.push({ key: 'q', label: `Search: “${f.q.trim()}”` });
+  if (f.staff) chips.push({ key: 'staff', label: STAFF_FILTER_LABEL });
   return chips;
 }
 

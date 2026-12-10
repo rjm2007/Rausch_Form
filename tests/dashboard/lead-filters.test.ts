@@ -20,10 +20,10 @@ describe('parseLeadFilters / serializeLeadFilters', () => {
   it('round-trips every field', () => {
     const f: LeadFilters = {
       preset: 'custom', field: 'created', from: '2026-11-01', to: '2026-11-30', source: 'inbound', status: ['attention', 'booked'],
-      location: 'Dana Point', owner: 'Unassigned', q: 'pat',
+      location: 'Dana Point', owner: 'Unassigned', q: 'pat', staff: true,
     };
     const query = serializeLeadFilters(f).toString();
-    assert.equal(query, 'date=custom&field=created&from=2026-11-01&to=2026-11-30&source=inbound&status=attention%2Cbooked&location=Dana+Point&owner=Unassigned&q=pat');
+    assert.equal(query, 'date=custom&field=created&from=2026-11-01&to=2026-11-30&source=inbound&status=attention%2Cbooked&location=Dana+Point&owner=Unassigned&q=pat&staff=1');
     assert.deepEqual(parse(query), f);
   });
 
@@ -123,5 +123,24 @@ describe('call filters', () => {
     assert.equal(parseCallFilters(new URLSearchParams('date=custom')).preset, 'last7');
     assert.equal(parseCallFilters(new URLSearchParams('date=custom&from=bad')).preset, 'last7');
     assert.equal(parseCallFilters(new URLSearchParams('date=custom&from=2026-11-01')).preset, 'custom');
+  });
+});
+
+describe('needs staff / unknown filter (SMS agent)', () => {
+  it('staff=1 (or true) turns it on; anything else is off; default is off and not in the URL', () => {
+    assert.equal(DEFAULT_LEAD_FILTERS.staff, false);
+    assert.equal(parse('staff=1').staff, true);
+    assert.equal(parse('staff=TRUE').staff, true);
+    assert.equal(parse('staff=0').staff, false);
+    assert.equal(parse('staff=yes').staff, false);
+    assert.equal(serializeLeadFilters({ ...DEFAULT_LEAD_FILTERS, staff: false }).toString(), '');
+    assert.equal(serializeLeadFilters({ ...DEFAULT_LEAD_FILTERS, staff: true }).toString(), 'staff=1');
+  });
+
+  it('shows a removable chip', () => {
+    const f = { ...DEFAULT_LEAD_FILTERS, staff: true };
+    assert.ok(!isDefaultLeadFilters(f));
+    assert.deepEqual(filterChips(f), [{ key: 'staff', label: 'Needs staff / Unknown' }]);
+    assert.deepEqual(withoutChip(f, 'staff'), DEFAULT_LEAD_FILTERS);
   });
 });

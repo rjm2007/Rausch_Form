@@ -123,10 +123,6 @@ a.visit-row:hover, a.visit-row:focus-visible { border-color: var(--accent-ink); 
 .message-status.failed { color: var(--error-ink); font-weight: 650; }
 .message.failed p { box-shadow: inset 0 0 0 2px #f04438; }
 .message-placeholder { font-style: italic; }
-.sms-soon { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; padding: 16px 18px; border: 1px dashed #c7cfe3; border-radius: 10px; background: var(--surface); }
-.sms-soon > b { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--navy); color: #fff; font-size: 14px; }
-.sms-soon strong { display: block; color: var(--ink); font-size: 15px; }
-.sms-soon p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
 
 /* ---- Cadence tab (live leads, read-only) ---- */
 .outreach-more { margin: 14px 0 0; font-size: 13.5px; font-weight: 600; }

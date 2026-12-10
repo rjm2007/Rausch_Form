@@ -45,7 +45,7 @@ export function LeadsPage({ mode, defaultLocation, locations, owners, onAddLead,
 
   return <>
     <PageTitle title="Lead Pipeline" subtitle="Select a lead to open their workspace." tools={tools} />
-    <FilterBar filters={filters} onChange={setFilters} locations={locations} defaultLocation={defaultLocation} owners={owners} />
+    <FilterBar filters={filters} onChange={setFilters} locations={locations} defaultLocation={defaultLocation} owners={owners} staffCount={shown?.needs_staff_total ?? null} />
     <ActiveFilterChips filters={filters} onRemove={(key: FilterChip['key']) => setFilters(withoutChip(filters, key))} matchCount={shown ? shown.total : null} />
     {failed && !shown ? <Panel><div className="offline-state"><h2>Leads could not load</h2><p>Check the connection, then try again. No changes were made.</p><button className="primary" type="button" onClick={retry}>Try again</button></div></Panel>
       : mode === 'board' ? <LeadBoard board={board} setBoard={setBoard} smartDefault={filters.preset === 'smart'} onLoadMore={loadMoreColumn} onOpen={(card) => router.push(`/leads/${card.id}`)} onMove={onMove} />
