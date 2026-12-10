@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import {
   addTexts, applyReply, buildRequest, chatNow, heldNote, MAX_NEW_TEXTS, PHOTO_TEXT, defaultSetup, gateLabel, MAX_TEXT_CHARS, MAX_TURNS, newChat, normalizeClock, pacificWall,
   parseReply, parseStoredChats, pendingTexts, quickClock, replyErrorMessage, resetChat, SCENARIOS, sendProblem, serializeChats,
-  setupProblems, soonVisit, splitBurst, totals, transcript, type Chat, type Setup,
+  setupProblems, setupSummary, soonVisit, splitBurst, totals, transcript, isNightWall, liveClockLabel, modelLabel, DEFAULT_MODEL, MODELS, type Chat, type Setup,
 } from '../../components/dashboard/sms-test/sms-test-data.ts';
 import { BACKEND_PATH, parseBody, proxyConfig, relay } from '../../lib/sms-test-proxy.ts';
 
@@ -191,6 +191,39 @@ describe('reply parsing and side panel data', () => {
     assert.match(gateLabel({ blocked_by: 'emergency_911', note: 'night' }), /911.*night/);
     assert.equal(gateLabel({ blocked_by: null, note: 'x' }), '');
     assert.match(gateLabel({ blocked_by: 'new_thing', note: '' }), /new_thing/);
+  });
+
+  it('night hold side-panel note: one short sentence, no double period, no repeated "Held until"', () => {
+    const note = 'Night hours (9 PM-8 AM Pacific): nothing is sent now. Elliot would send this at 8:00 AM Pacific (Fri Dec 11).';
+    const label = gateLabel({ blocked_by: 'quiet_hours_hold', note });
+    assert.equal(label, note);
+    assert.doesNotMatch(label, /\.\./);
+    assert.doesNotMatch(label, /Held until/);
+    assert.match(gateLabel({ blocked_by: 'quiet_hours_hold', note: '' }), /Night hours/);
+    assert.doesNotMatch(gateLabel({ blocked_by: 'stop', note: 'This number opted out.' }), /\.\./);
+  });
+
+  it('header clock shows the Pacific time now (updating) or the fixed clock', () => {
+    const now = new Date('2026-12-10T14:54:00Z'); // 6:54 AM Pacific (PST, UTC-8)
+    assert.equal(liveClockLabel(defaultSetup(), now), 'Now: Thu, Dec 10, 6:54 AM Pacific (night hours: replies held until 8 AM)');
+    assert.equal(liveClockLabel(defaultSetup(), new Date('2026-12-10T18:00:00Z')), 'Now: Thu, Dec 10, 10:00 AM Pacific');
+    const fixed = { ...defaultSetup(), clock_mode: 'fixed' as const, clock_at: '2026-12-14T10:00' };
+    assert.equal(liveClockLabel(fixed, now), 'Clock set to: Mon, Dec 14, 10:00 AM Pacific');
+    assert.equal(liveClockLabel({ ...fixed, clock_at: '2026-12-14T23:00' }, now), 'Clock set to: Mon, Dec 14, 11:00 PM Pacific (night hours: replies held until 8 AM)');
+    assert.equal(isNightWall('2026-12-14T21:00'), true);
+    assert.equal(isNightWall('2026-12-14T08:00'), false);
+    assert.equal(isNightWall('2026-12-14T07:59'), true);
+  });
+
+  it('model label: the model the reply used, else the chosen one, else the default name (never "default" alone)', () => {
+    assert.equal(modelLabel(defaultSetup()), `${DEFAULT_MODEL} (default)`);
+    assert.equal(modelLabel(defaultSetup(), 'gpt-5.6-luna'), 'gpt-5.6-luna');
+    assert.equal(modelLabel({ ...defaultSetup(), model: 'gpt-6.1-terra' }), 'gpt-6.1-terra');
+    assert.equal(modelLabel({ ...defaultSetup(), model: 'gpt-6.1-terra' }, 'gpt-6.1-terra'), 'gpt-6.1-terra');
+    assert.match(setupSummary(defaultSetup()), /Model: gpt-5\.6-luna \(default\)/);
+    assert.match(setupSummary(defaultSetup(), 'gpt-5.6-luna'), /Model: gpt-5\.6-luna$/);
+    assert.doesNotMatch(setupSummary(defaultSetup()), /Model: default/);
+    assert.equal(MODELS[0].label, `Default (${DEFAULT_MODEL})`);
   });
 
   it('error messages', () => {

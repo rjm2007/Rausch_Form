@@ -35,9 +35,11 @@ export const SCENARIOS: ReadonlyArray<{ value: ScenarioKind; label: string; hint
 
 export const CLINICS = ['Laguna Niguel', 'Dana Point', 'Mission Viejo'] as const;
 export const SERVICES = ['Physical Therapy', 'Rx Massage', 'Pelvic Health PT', 'StretchFix', 'Wellness Program', 'Chiropractic Services', 'General inquiry', 'Other'] as const;
-// '' = the server's default model (SMS_AGENT_MODEL). The backend only accepts this allow-list.
+// '' = the server's default model (SMS_AGENT_MODEL, gpt-5.6-luna on the server since Dec 10). The page shows the
+// model the backend says it used once a reply came back; before that, DEFAULT_MODEL + "(default)".
+export const DEFAULT_MODEL = 'gpt-5.6-luna';
 export const MODELS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: '', label: 'Default (server setting)' },
+  { value: '', label: `Default (${DEFAULT_MODEL})` },
   { value: 'gpt-5.6-luna', label: 'gpt-5.6-luna' },
   { value: 'gpt-6.1-terra', label: 'gpt-6.1-terra' },
   { value: 'gpt-6-luna', label: 'gpt-6-luna' },
@@ -197,6 +199,26 @@ export function soonVisit(setup: Setup, now: Date): Pick<Visit, 'days_from_now' 
   return { days_from_now: days, time: rounded.slice(11, 16) };
 }
 
+/** Night hours (9 PM-8 AM Pacific): Elliot's replies are held until 8 AM. */
+export function isNightWall(wall: string): boolean {
+  const hour = Number(wall.slice(11, 13));
+  return hour >= 21 || hour < 8;
+}
+
+/** Header clock, so a tester in another time zone sees the Pacific time Elliot uses: the real Pacific time now
+ * ("Now: Thu, Dec 10, 6:54 AM Pacific"), or the fixed clock ("Clock set to: ..."); "night hours" when 9 PM-8 AM. */
+export function liveClockLabel(setup: Setup, now: Date): string {
+  const fixed = setup.clock_mode === 'fixed' ? normalizeClock(setup.clock_at) : null;
+  const wall = fixed ?? pacificWall(now);
+  const night = isNightWall(wall) ? ' (night hours: replies held until 8 AM)' : '';
+  return `${fixed ? 'Clock set to' : 'Now'}: ${wallLabel(wall)} Pacific${night}`;
+}
+
+/** The model of the latest reply (what the backend really used), else the chosen one, else the default. */
+export function modelLabel(setup: Setup, used?: string | null): string {
+  return (used ?? '').trim() || setup.model || `${DEFAULT_MODEL} (default)`;
+}
+
 export function clockLabel(setup: Setup): string {
   const at = setup.clock_mode === 'fixed' ? normalizeClock(setup.clock_at) : null;
   if (!at) return 'Clock: now';
@@ -211,7 +233,7 @@ export function wallLabel(wall: string): string {
   return `${date}, ${hh % 12 || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`;
 }
 
-export function setupSummary(setup: Setup): string {
+export function setupSummary(setup: Setup, modelUsed?: string | null): string {
   const parts = [scenarioLabel(setup.kind)];
   const name = `${setup.first_name} ${setup.last_name}`.trim();
   if (name) parts.push(name);
@@ -222,7 +244,7 @@ export function setupSummary(setup: Setup): string {
     parts.push(`visit in ${v.days_from_now} day${v.days_from_now === 1 ? '' : 's'} at ${v.time}${v.clinician.trim() ? ` with ${v.clinician.trim()}` : ''} (${v.clinic})`);
   }
   if (setup.kind === 'shared_phone') parts.push(`second person: ${setup.second_first_name.trim()}`);
-  parts.push(clockLabel(setup), `Model: ${setup.model || 'default'}`);
+  parts.push(clockLabel(setup), `Model: ${modelLabel(setup, modelUsed)}`);
   return parts.join(' · ');
 }
 
@@ -355,7 +377,9 @@ const GATE_LABELS: Record<string, string> = {
 export function gateLabel(gate: Gate): string {
   if (!gate.blocked_by) return '';
   const label = GATE_LABELS[gate.blocked_by] ?? `Handled by code: ${gate.blocked_by}`;
-  return gate.note ? `${label}. ${gate.note}` : label;
+  // Night hold: the backend note already says it all ("Night hours (9 PM-8 AM Pacific): nothing is sent now. ...").
+  if (gate.blocked_by === 'quiet_hours_hold' && gate.note) return gate.note;
+  return gate.note ? `${label.replace(/[.\s]+$/, '')}. ${gate.note}` : label;
 }
 
 /** "8:00 AM" from an ISO clock_used (its own Pacific wall time); '' when unreadable. */
@@ -427,7 +451,7 @@ export function replyErrorMessage(status: number, detail?: string): string {
 // --- copy as text --------------------------------------------------------------------------------
 
 export function transcript(chat: Chat): string {
-  const lines = [`SMS agent test chat (sandbox, nothing sent or saved): ${chat.title}`, setupSummary(chat.setup), ''];
+  const lines = [`SMS agent test chat (sandbox, nothing sent or saved): ${chat.title}`, setupSummary(chat.setup, chat.turns.at(-1)?.model), ''];
   let turnIndex = 0;
   for (let index = 0; index < chat.messages.length; index += 1) {
     const message = chat.messages[index];

@@ -8,7 +8,7 @@
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, PageTitle, Panel } from '../ui';
 import {
-  addTexts, applyReply, buildRequest, Chat, CLINICS, clockLabel, gateLabel, hasVisit, heldNote, latestNeedsStaff, MAX_TEXT_CHARS, MODELS, newChat,
+  addTexts, applyReply, buildRequest, Chat, CLINICS, clockLabel, gateLabel, hasVisit, latestNeedsStaff, liveClockLabel, modelLabel, MAX_TEXT_CHARS, MODELS, newChat,
   MAX_VISIT_DAYS, normalizeClock, parseReply, PHOTO_TEXT, parseStoredChats, pendingTexts, QUICK_CLOCKS, quickClock, REPLY_URL, replyErrorMessage, resetChat, SCENARIOS,
   sendProblem, serializeChats, SERVICES, setupProblems, setupSummary, soonVisit, sortChats, splitBurst, started, STORAGE_KEY, totals,
   transcript, updateSetup, usageLine, wallLabel, type ScenarioKind, type Setup,
@@ -45,6 +45,8 @@ export function SmsTestPage() {
   const [burstOpen, setBurstOpen] = useState(false);
   const [burst, setBurst] = useState('');
   const [notice, setNotice] = useState('');
+  // Real time for the "Now: ... Pacific" labels; set after hydration and refreshed every 20 s.
+  const [clockNow, setClockNow] = useState<Date | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -57,6 +59,13 @@ export function SmsTestPage() {
   }, []);
 
   useEffect(() => { if (loaded) saveChats(chats); }, [chats, loaded]);
+
+  useEffect(() => {
+    const tick = () => setClockNow(new Date());
+    tick();
+    const timer = window.setInterval(tick, 20_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const chat = chats.find((item) => item.id === activeId) ?? null;
   const busy = Boolean(busyId);
@@ -184,15 +193,15 @@ export function SmsTestPage() {
 
       <section className="smst-main">
         {started(chat)
-          ? <Panel className="smst-summary"><div><h2>{chat.title}</h2><p className="muted">{setupSummary(chat.setup)}</p></div>
+          ? <Panel className="smst-summary"><div><h2>{chat.title}</h2><p className="muted">{setupSummary(chat.setup, chat.turns.at(-1)?.model)}</p></div>
               <div className="smst-summary-tools">
                 <button type="button" className="secondary" onClick={copyChat}>Copy chat</button>
                 <button type="button" className="secondary" onClick={reset} disabled={isBusy}>Reset chat</button>
               </div></Panel>
-          : <SetupForm setup={chat.setup} problems={problems} onChange={(setup) => update(chat.id, (item) => updateSetup(item, setup, nowMs()))} />}
+          : <SetupForm setup={chat.setup} problems={problems} now={clockNow} onChange={(setup) => update(chat.id, (item) => updateSetup(item, setup, nowMs()))} />}
 
         <div className="smst-phone" aria-live="polite">
-          <div className="smst-phone-head"><span className="smst-avatar" aria-hidden="true">E</span><div><strong>Elliot</strong><small>Rausch PT · test sandbox · {clockLabel(chat.setup)}</small></div></div>
+          <div className="smst-phone-head"><span className="smst-avatar" aria-hidden="true">E</span><div><strong>Elliot</strong><small>Rausch PT · test sandbox · {clockNow ? liveClockLabel(chat.setup, clockNow) : clockLabel(chat.setup)}</small></div></div>
           <div className="smst-thread">
             {chat.messages.length === 0 && <p className="smst-empty">Set up who is texting above, then send the first text as the patient.</p>}
             {chat.messages.map((message) => <div key={message.id} className={`smst-bubble ${message.role}`}>
@@ -236,7 +245,7 @@ function SidePanel({ chat }: { chat: Chat }) {
       {turns.length === 0 ? <p className="muted">Pretend actions (booking, cancel, notes, hand-offs) show here. Nothing real happens.</p>
         : <ol className="smst-turns">{turns.map(({ turn, index }) => <li key={turn.id}>
           <header><strong>Turn {index + 1}</strong><small>{turn.sent.length > 1 ? `${turn.sent.length} texts at once` : ''}</small></header>
-          {turn.gate.blocked_by && <p className="smst-gate">{gateLabel(turn.gate)}{heldNote(turn) ? `. ${heldNote(turn)}.` : ''}</p>}
+          {turn.gate.blocked_by && <p className="smst-gate">{gateLabel(turn.gate)}</p>}
           {turn.would_do.length ? <ul>{turn.would_do.map((action, i) => <li key={i}><code>{action.tool}</code>{action.pretend && <span className="smst-pretend">pretend</span>}<p>{action.summary}</p></li>)}</ul>
             : !turn.gate.blocked_by && <p className="muted">No actions, just a reply.</p>}
           {turn.needs_staff && <p className="smst-staff">Needs staff: {turn.needs_staff.reason}</p>}
@@ -248,14 +257,14 @@ function SidePanel({ chat }: { chat: Chat }) {
     <Panel title="Cost and model">
       <dl className="detail-list">
         <div><dt>This chat</dt><dd>{usageLine(sum)}</dd></div>
-        <div><dt>Model</dt><dd>{last?.model || chat.setup.model || 'Server default'}</dd></div>
+        <div><dt>Model</dt><dd>{modelLabel(chat.setup, last?.model)}</dd></div>
         <div><dt>Clock used</dt><dd>{last?.clock_used && normalizeClock(last.clock_used) ? `${wallLabel(normalizeClock(last.clock_used)!)} PT` : clockLabel(chat.setup).replace('Clock: ', '')}</dd></div>
       </dl>
     </Panel>
   </aside>;
 }
 
-function SetupForm({ setup, problems, onChange }: { setup: Setup; problems: string[]; onChange: (setup: Setup) => void }) {
+function SetupForm({ setup, problems, now, onChange }: { setup: Setup; problems: string[]; now: Date | null; onChange: (setup: Setup) => void }) {
   const set = <K extends keyof Setup>(key: K, value: Setup[K]) => onChange({ ...setup, [key]: value });
   const setVisit = (change: Partial<Setup['visit']>) => onChange({ ...setup, visit: { ...setup.visit, ...change } });
   const hint = SCENARIOS.find((item) => item.value === setup.kind)?.hint ?? '';
@@ -297,7 +306,7 @@ function SetupForm({ setup, problems, onChange }: { setup: Setup; problems: stri
         {setup.clock_mode === 'fixed' && <input type="datetime-local" aria-label="Clock day and time, Pacific" value={setup.clock_at} onChange={(event) => set('clock_at', event.target.value.slice(0, 16))} />}
       </div>
       <div className="smst-row">{QUICK_CLOCKS.map((item) => <button key={item.value} type="button" className="secondary smst-small" onClick={() => onChange({ ...setup, clock_mode: 'fixed', clock_at: quickClock(item.value, new Date()) })}>{item.label}</button>)}</div>
-      <small className="muted">{fixedAt ? `Elliot will think it is ${wallLabel(fixedAt)} Pacific.` : 'Elliot uses the real time now (Pacific).'}</small>
+      <small className="muted">{fixedAt ? `Elliot will think it is ${wallLabel(fixedAt)} Pacific.` : `Elliot uses the real Pacific time. ${now ? `${liveClockLabel(setup, now)}.` : ''}`}</small>
     </fieldset>
 
     <div className="smst-grid">
